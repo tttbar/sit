@@ -42,3 +42,24 @@ Use the Stop button to end a session early.
 
 The original Python CLI (`sit.py`, `timer.py`, `schedule.py`) has been moved to
 `archive/` and is no longer maintained.
+
+## Android app
+
+The web app is wrapped as an Android app with [Capacitor](https://capacitorjs.com/)
+(app ID `com.tttbar.sit`). The screen is kept awake during sessions via
+`@capacitor-community/keep-awake`.
+
+Requires Node.js, a JDK and the Android SDK.
+
+```
+npm install
+npm run android:debug    # build web -> www/, cap sync, assembleDebug
+npm run android:bundle   # same, but builds a release AAB for Google Play
+npm run assets           # regenerate icons/splash from assets/
+```
+
+The debug APK is written to `android/app/build/outputs/apk/debug/`.
+
+Release builds are signed using `android/keystore.properties` (keys `storeFile`,
+`storePassword`, `keyAlias`, `keyPassword`). That file and any `*.jks`/`*.keystore`
+files are git-ignored — never commit them. Without it, the release build is unsigned.
