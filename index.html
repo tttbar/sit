@@ -223,15 +223,23 @@ function playTransitionSound(phaseType) {
 }
 
 // ---- Screen wake lock (best-effort) ----
+// Inside the Capacitor app the native KeepAwake plugin is used (WebView lacks
+// reliable Screen Wake Lock support); in a plain browser fall back to the web API.
+const nativeKeepAwake =
+  window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()
+    ? window.Capacitor.registerPlugin("KeepAwake")
+    : null;
 let wakeLock = null;
 async function requestWakeLock() {
   try {
-    if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
+    if (nativeKeepAwake) await nativeKeepAwake.keepAwake();
+    else if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen");
   } catch (e) {
     // ignore — not critical to functionality
   }
 }
 function releaseWakeLock() {
+  if (nativeKeepAwake) nativeKeepAwake.allowSleep().catch(() => {});
   if (wakeLock) {
     wakeLock.release();
     wakeLock = null;

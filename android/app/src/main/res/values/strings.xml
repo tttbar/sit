@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SIT</string>
+    <string name="title_activity_main">SIT</string>
+    <string name="package_name">com.tttbar.sit</string>
+    <string name="custom_url_scheme">com.tttbar.sit</string>
+</resources>

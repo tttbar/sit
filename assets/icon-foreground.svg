@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Content is kept inside the central ~66% so adaptive-icon masks never clip it -->
+  <rect x="452" y="212" width="120" height="56" rx="14" fill="#4da3ff"/>
+  <circle cx="512" cy="540" r="250" fill="none" stroke="#4da3ff" stroke-width="44"/>
+  <path d="M566 372 L420 560 H506 L458 720 L612 512 H522 Z" fill="#ff5c5c"/>
+</svg>
