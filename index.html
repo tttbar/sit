@@ -64,6 +64,41 @@
   #stopBtn { background: #3a4152; color: var(--text); }
   button:disabled { opacity: 0.4; cursor: not-allowed; }
 
+  .link-btn {
+    flex: none;
+    background: none;
+    border: none;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 500;
+    padding: 4px 0;
+    margin-top: 4px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .link-btn:hover { color: var(--accent); }
+
+  .advanced-panel p.hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin: 0 0 14px;
+  }
+  .table-scroll { overflow-x: auto; }
+  #advancedTable { min-width: 560px; }
+  #advancedTable input {
+    width: 100%;
+    background: #0f131a;
+    border: 1px solid #333c4c;
+    color: var(--text);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font-size: 0.85rem;
+  }
+  #advancedTable input[data-field="phase"] { min-width: 120px; }
+  #advancedTable input[type="number"] { min-width: 56px; }
+  #advancedTable td.computed { color: var(--muted); white-space: nowrap; }
+  #resetDefaultsBtn { background: #3a4152; color: var(--text); margin-top: 14px; }
+
   .display {
     text-align: center;
     transition: background 0.2s ease;
@@ -106,7 +141,16 @@
   th { color: var(--muted); font-weight: 600; }
   tr.current-week td { color: var(--accent); }
 
-  footer { color: var(--muted); font-size: 0.8rem; margin-top: 24px; text-align: center; }
+  footer {
+    color: var(--muted);
+    font-size: 0.8rem;
+    margin-top: 24px;
+    width: 100%;
+    max-width: 480px;
+    text-align: left;
+  }
+  footer ul { margin: 4px 0 0; padding-left: 20px; }
+  footer li { margin-bottom: 2px; }
 </style>
 </head>
 <body data-phase="idle">
@@ -120,10 +164,6 @@
         <select id="weekSelect"></select>
       </div>
       <div class="field">
-        <label for="sprintsInput">Sprints (override, optional)</label>
-        <input type="number" id="sprintsInput" min="1" placeholder="use default">
-      </div>
-      <div class="field">
         <label for="prepareInput">Get-ready buffer (seconds)</label>
         <input type="number" id="prepareInput" min="0" value="15">
       </div>
@@ -131,7 +171,24 @@
         <button id="startBtn">Start</button>
         <button id="stopBtn" disabled>Stop</button>
       </div>
+      <button type="button" id="advancedToggle" class="link-btn" aria-expanded="false" aria-controls="advancedPanel">⚙ Advanced settings</button>
     </div>
+  </div>
+
+  <div class="panel advanced-panel" id="advancedPanel" hidden>
+    <p class="hint">Customize the weekly protocol. Changes save on this device and apply immediately.</p>
+    <div class="table-scroll">
+      <table id="advancedTable">
+        <thead>
+          <tr>
+            <th>Week</th><th>Phase</th><th>Sprint (s)</th><th>Total Rest (s)</th>
+            <th>Sprints</th><th>Sessions/wk</th><th>Rest/int</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <button type="button" id="resetDefaultsBtn">Reset to defaults</button>
   </div>
 
   <div class="panel display">
@@ -140,24 +197,23 @@
     <div class="sub" id="subLabel"></div>
   </div>
 
-  <table id="scheduleTable">
-    <thead>
-      <tr>
-        <th>Week</th><th>Phase</th><th>Sprint</th><th>Rest/int</th>
-        <th>Total Rest</th><th>Sprints</th><th>Sessions/wk</th>
-      </tr>
-    </thead>
-    <tbody></tbody>
-  </table>
-
-  <footer>Alarms: 2 high beeps = sprint starts, 1 low beep = rest starts, 3 beeps = session complete.</footer>
+  <footer>
+    Alarms:
+    <ul>
+      <li>2 high beeps — sprint starts</li>
+      <li>1 low beep — rest starts</li>
+      <li>3 beeps — session complete</li>
+    </ul>
+  </footer>
 
 <script>
 // ---- Protocol data (see README.md) ----
 // Rest values are the *total* rest budget for the session; the actual rest
 // between sprints is that total split evenly across every sprint (rest also
 // follows the final sprint).
-const PROTOCOL = [
+// This is the built-in default; users can override it from the Advanced
+// settings panel, which persists edits to localStorage (see "activeWeeks").
+const DEFAULT_WEEKS = [
   { week: 1, phase: "10-Second Sprints", sprintSeconds: 10, totalRest: 240, sprints: 4, sessionsPerWeek: 2 },
   { week: 2, phase: "10-Second Sprints", sprintSeconds: 10, totalRest: 180, sprints: 6, sessionsPerWeek: 2 },
   { week: 3, phase: "10-Second Sprints", sprintSeconds: 10, totalRest: 120, sprints: 8, sessionsPerWeek: 2 },
@@ -168,16 +224,15 @@ const PROTOCOL = [
   { week: 8, phase: "30-Second Sprints", sprintSeconds: 30, totalRest: 180, sprints: 4, sessionsPerWeek: 2 },
   { week: 9, phase: "30-Second Sprints", sprintSeconds: 30, totalRest: 120, sprints: 4, sessionsPerWeek: 2 },
   { week: 10, phase: "30-Second Sprints", sprintSeconds: 30, totalRest: 240, sprints: 4, sessionsPerWeek: 3 },
+  { week: 11, phase: "Maintenance", sprintSeconds: 30, totalRest: 240, sprints: 4, sessionsPerWeek: 3 },
 ];
-const MAINTENANCE = { week: 11, phase: "Maintenance", sprintSeconds: 30, totalRest: 240, sprints: 4, sessionsPerWeek: 3 };
 
 function getWeekPlan(week) {
-  return PROTOCOL.find((p) => p.week === week) || MAINTENANCE;
+  return activeWeeks.find((p) => p.week === week) || activeWeeks[activeWeeks.length - 1];
 }
 
-function restInterval(plan, sprintsOverride) {
-  const sprints = sprintsOverride || plan.sprints;
-  return Math.floor(plan.totalRest / sprints);
+function restInterval(plan) {
+  return Math.floor(plan.totalRest / plan.sprints);
 }
 
 // ---- Audio (Web Audio API) ----
@@ -251,9 +306,9 @@ const session = {
   phases: [], idx: -1, phaseEndAt: 0, intervalId: null, running: false, lastBeepedIdx: -1,
 };
 
-function buildPhases(plan, sprintsOverride, prepareSeconds) {
-  const sprints = sprintsOverride || plan.sprints;
-  const rest = restInterval(plan, sprints);
+function buildPhases(plan, prepareSeconds) {
+  const sprints = plan.sprints;
+  const rest = restInterval(plan);
   const phases = [];
   if (prepareSeconds > 0) {
     phases.push({ type: "PREPARE", seconds: prepareSeconds, label: "Get ready", sub: "" });
@@ -331,13 +386,11 @@ function finishSession() {
 function startSession() {
   const week = parseInt(document.getElementById("weekSelect").value, 10);
   const plan = getWeekPlan(week);
-  const sprintsRaw = document.getElementById("sprintsInput").value;
-  const sprintsOverride = sprintsRaw ? parseInt(sprintsRaw, 10) : null;
   const prepareSeconds = parseInt(document.getElementById("prepareInput").value, 10) || 0;
 
   ensureAudio(); // must resume within the click gesture for autoplay policies
 
-  session.phases = buildPhases(plan, sprintsOverride, prepareSeconds);
+  session.phases = buildPhases(plan, prepareSeconds);
   session.idx = -1;
   session.lastBeepedIdx = -1;
   session.running = true;
@@ -363,41 +416,164 @@ function stopSession() {
 document.getElementById("startBtn").addEventListener("click", startSession);
 document.getElementById("stopBtn").addEventListener("click", stopSession);
 
+// ---- Persisted preferences ----
+// Whatever the user last sets for week / get-ready buffer becomes the
+// default the next time the app is opened. The custom protocol (edited via
+// Advanced settings) is persisted the same way.
+const PREFS = { week: "sit.week", prepareSeconds: "sit.prepareSeconds", customWeeks: "sit.customWeeks" };
+
+function loadPref(key) {
+  try {
+    return localStorage.getItem(key);
+  } catch (e) {
+    return null; // localStorage may be unavailable (e.g. private browsing)
+  }
+}
+
+function savePref(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch (e) {
+    // ignore — not critical to functionality
+  }
+}
+
+function cloneDefaultWeeks() {
+  return DEFAULT_WEEKS.map((w) => ({ ...w }));
+}
+
+function loadActiveWeeks() {
+  const saved = loadPref(PREFS.customWeeks);
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      const valid =
+        Array.isArray(parsed) &&
+        parsed.length === DEFAULT_WEEKS.length &&
+        parsed.every((w, i) => w && w.week === DEFAULT_WEEKS[i].week);
+      if (valid) return parsed;
+    } catch (e) {
+      // ignore malformed saved data and fall back to defaults
+    }
+  }
+  return cloneDefaultWeeks();
+}
+
+function saveActiveWeeks() {
+  savePref(PREFS.customWeeks, JSON.stringify(activeWeeks));
+}
+
+let activeWeeks = loadActiveWeeks();
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 // ---- Populate controls & schedule table ----
-function populateWeekSelect() {
+function renderWeekOptions() {
   const select = document.getElementById("weekSelect");
-  for (const plan of PROTOCOL) {
+  const previousValue = select.value;
+  select.innerHTML = "";
+  for (const w of activeWeeks) {
     const opt = document.createElement("option");
-    opt.value = plan.week;
-    opt.textContent = `Week ${plan.week} — ${plan.phase}`;
+    opt.value = w.week;
+    opt.textContent = w.week <= 10 ? `Week ${w.week} — ${w.phase}` : `Week ${w.week}+ — ${w.phase}`;
     select.appendChild(opt);
   }
-  const opt = document.createElement("option");
-  opt.value = MAINTENANCE.week;
-  opt.textContent = "Week 11+ — Maintenance";
-  select.appendChild(opt);
-}
-
-function populateScheduleTable() {
-  const tbody = document.querySelector("#scheduleTable tbody");
-  for (const plan of [...PROTOCOL, MAINTENANCE]) {
-    const tr = document.createElement("tr");
-    const weekLabel = plan.week <= 10 ? String(plan.week) : "11+";
-    tr.innerHTML = `
-      <td>${weekLabel}</td>
-      <td>${plan.phase}</td>
-      <td>${plan.sprintSeconds}s</td>
-      <td>${restInterval(plan)}s</td>
-      <td>${plan.totalRest}s</td>
-      <td>${plan.sprints}</td>
-      <td>${plan.sessionsPerWeek}</td>
-    `;
-    tbody.appendChild(tr);
+  const candidate = previousValue || loadPref(PREFS.week);
+  if (candidate && select.querySelector(`option[value="${candidate}"]`)) {
+    select.value = candidate;
   }
 }
 
-populateWeekSelect();
-populateScheduleTable();
+function initWeekSelect() {
+  const select = document.getElementById("weekSelect");
+  renderWeekOptions();
+  select.addEventListener("change", () => savePref(PREFS.week, select.value));
+}
+
+function restorePrepareInput() {
+  const input = document.getElementById("prepareInput");
+  const savedPrepare = loadPref(PREFS.prepareSeconds);
+  if (savedPrepare !== null && savedPrepare !== "") {
+    input.value = savedPrepare;
+  }
+  input.addEventListener("change", () => savePref(PREFS.prepareSeconds, input.value));
+}
+
+// ---- Advanced settings panel ----
+function renderAdvancedTable() {
+  const tbody = document.querySelector("#advancedTable tbody");
+  tbody.innerHTML = "";
+  activeWeeks.forEach((w, idx) => {
+    const tr = document.createElement("tr");
+    const weekLabel = w.week <= 10 ? String(w.week) : `${w.week}+`;
+    tr.innerHTML = `
+      <td>${weekLabel}</td>
+      <td><input type="text" data-field="phase" data-idx="${idx}" value="${escapeHtml(w.phase)}"></td>
+      <td><input type="number" min="1" data-field="sprintSeconds" data-idx="${idx}" value="${w.sprintSeconds}"></td>
+      <td><input type="number" min="0" data-field="totalRest" data-idx="${idx}" value="${w.totalRest}"></td>
+      <td><input type="number" min="1" data-field="sprints" data-idx="${idx}" value="${w.sprints}"></td>
+      <td><input type="number" min="1" data-field="sessionsPerWeek" data-idx="${idx}" value="${w.sessionsPerWeek}"></td>
+      <td class="computed">${restInterval(w)}s</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+function refreshAfterProtocolChange() {
+  saveActiveWeeks();
+  renderAdvancedTable();
+  renderWeekOptions();
+}
+
+function initAdvancedPanel() {
+  const toggle = document.getElementById("advancedToggle");
+  const panel = document.getElementById("advancedPanel");
+  toggle.addEventListener("click", () => {
+    const show = panel.hasAttribute("hidden");
+    if (show) panel.removeAttribute("hidden");
+    else panel.setAttribute("hidden", "");
+    toggle.setAttribute("aria-expanded", String(show));
+  });
+
+  document.querySelector("#advancedTable tbody").addEventListener("change", (e) => {
+    const input = e.target;
+    const idx = Number(input.dataset.idx);
+    const field = input.dataset.field;
+    if (!field || Number.isNaN(idx) || !activeWeeks[idx]) return;
+    const week = activeWeeks[idx];
+    if (field === "phase") {
+      const value = input.value.trim();
+      week.phase = value || week.phase; // ignore blank input, keep previous label
+    } else {
+      const min = field === "totalRest" ? 0 : 1;
+      let value = parseInt(input.value, 10);
+      if (Number.isNaN(value) || value < min) value = min;
+      week[field] = value;
+    }
+    refreshAfterProtocolChange();
+  });
+
+  document.getElementById("resetDefaultsBtn").addEventListener("click", () => {
+    try {
+      localStorage.removeItem(PREFS.customWeeks);
+    } catch (e) {
+      // ignore — not critical to functionality
+    }
+    activeWeeks = cloneDefaultWeeks();
+    refreshAfterProtocolChange();
+  });
+}
+
+initWeekSelect();
+restorePrepareInput();
+renderAdvancedTable();
+initAdvancedPanel();
 </script>
 </body>
 </html>
